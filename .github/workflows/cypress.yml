@@ -10,6 +10,11 @@ on:
   schedule:
     - cron: '0 2 * * *'
 
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
 concurrency:
   group: cypress-${{ github.ref }}
   cancel-in-progress: true
@@ -18,6 +23,8 @@ jobs:
   e2e:
     timeout-minutes: 20
     runs-on: ubuntu-latest
+    outputs:
+      has_report: ${{ steps.upload-pages.outcome == 'success' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
@@ -85,3 +92,26 @@ jobs:
             cypress/videos/
           if-no-files-found: ignore
           retention-days: 7
+
+      - name: Setup Pages
+        if: ${{ !cancelled() && steps.test.outcome != 'skipped' && github.ref == 'refs/heads/main' }}
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        id: upload-pages
+        if: ${{ !cancelled() && steps.test.outcome != 'skipped' && github.ref == 'refs/heads/main' }}
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: allure-report/
+
+  deploy-report:
+    needs: e2e
+    if: ${{ !cancelled() && needs.e2e.outputs.has_report == 'true' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
